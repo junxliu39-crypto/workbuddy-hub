@@ -1,0 +1,18 @@
+{
+  "name": "workbuddy-hub",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Tencent WorkBuddy multi-account credit hosting & OpenAI-compatible API gateway",
+  "scripts": {
+    "dev": "pnpm --parallel --filter server --filter web dev",
+    "dev:server": "pnpm --filter server dev",
+    "dev:web": "pnpm --filter web dev",
+    "build": "pnpm --filter shared build && pnpm --filter server build && pnpm --filter web build",
+    "start": "node server/dist/index.js",
+    "test": "pnpm --filter server test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
