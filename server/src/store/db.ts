@@ -33,6 +33,7 @@ export function openDatabase(dataDir: string): DatabaseSync {
       heatmap_json TEXT,
       tasks_json TEXT,
       last_sync_at INTEGER,
+      usage_synced_at INTEGER,
       task_due_at INTEGER,
       checkin_due_at INTEGER,
       activity_due_at INTEGER,
@@ -122,5 +123,9 @@ export function openDatabase(dataDir: string): DatabaseSync {
       value TEXT NOT NULL
     );
   `);
+  const accountCols = db.prepare('PRAGMA table_info(accounts)').all() as { name?: string }[];
+  if (!accountCols.some((c) => c.name === 'usage_synced_at')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN usage_synced_at INTEGER;');
+  }
   return db;
 }

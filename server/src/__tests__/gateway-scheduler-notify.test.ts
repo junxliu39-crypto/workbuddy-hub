@@ -10,6 +10,7 @@ import { openDatabase } from '../store/db.js';
 import { StoreRepository } from '../store/repositories.js';
 import { WorkBuddyClient } from '../upstream/index.js';
 import { CryptoBox } from '../utils/crypto.js';
+import { addDaysStr, bjToday } from '../utils/time.js';
 
 const tempDirs: string[] = [];
 
@@ -280,6 +281,81 @@ describe('Gateway failover, Notify signing/dedup, Scheduler alarms & HTTP API', 
       expect(richClaimed).toBe(true);
       expect(job?.results.every((r) => r.status === 'done')).toBe(true);
       expect(job?.results.reduce((s, r) => s + (r.credit || 0), 0)).toBe(350);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('tracks usage stats & reports for accounts with 0 consumption vs unsynced accounts', () => {
+    const { db, store } = setupStore();
+    try {
+      const today = bjToday();
+      const fromDay = addDaysStr(today, -29);
+
+      store.upsertAccount({
+        uid: 'u-used',
+        nickname: 'UsedAcc',
+        source: 'token',
+        realm: 'cn',
+        accessToken: 'tok-1',
+        expiresAt: Date.now() + 86400_000,
+      });
+      store.upsertAccount({
+        uid: 'u-zero',
+        nickname: 'ZeroAcc',
+        source: 'token',
+        realm: 'cn',
+        accessToken: 'tok-2',
+        expiresAt: Date.now() + 86400_000,
+      });
+      store.upsertAccount({
+        uid: 'u-unsynced',
+        nickname: 'UnsyncedAcc',
+        source: 'token',
+        realm: 'cn',
+        accessToken: 'tok-3',
+        expiresAt: Date.now() + 86400_000,
+      });
+
+      // Account 1: has consumption record today
+      store.saveDailyUsage(
+        'u-used',
+        {
+          [today]: {
+            credit: 12.5,
+            count: 3,
+            models: { hy4: { credit: 12.5, count: 3 } },
+            clients: { WorkBuddy: { credit: 12.5, count: 3 } },
+          },
+        },
+        fromDay,
+        today,
+      );
+
+      // Account 2: synced with 0 consumption in past 30 days
+      store.saveDailyUsage('u-zero', {}, fromDay, today);
+
+      // Account 3: never synced usage
+
+      const views = store.listAccountViews();
+      const v1 = views.find((a) => a.uid === 'u-used');
+      const v2 = views.find((a) => a.uid === 'u-zero');
+      const v3 = views.find((a) => a.uid === 'u-unsynced');
+
+      expect(v1?.usageStats).toEqual({ today: 12.5, total: 12.5, spanDays: 30 });
+      expect(v2?.usageStats).toEqual({ today: 0, total: 0, spanDays: 30 });
+      expect(v3?.usageStats).toBeNull();
+
+      const report = store.getUsageReport(30);
+      const r1 = report.accounts.find((a) => a.uid === 'u-used');
+      const r2 = report.accounts.find((a) => a.uid === 'u-zero');
+      const r3 = report.accounts.find((a) => a.uid === 'u-unsynced');
+
+      expect(r1?.summary).toMatchObject({ today: 12.5, total: 12.5, count: 3, activeDays: 1 });
+      expect(r2?.stats).not.toBeNull();
+      expect(r2?.summary).toMatchObject({ today: 0, total: 0, count: 0, activeDays: 0 });
+      expect(r3?.stats).toBeNull();
+      expect(r3?.summary).toBeNull();
     } finally {
       db.close();
     }

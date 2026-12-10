@@ -237,8 +237,15 @@ export class SchedulerEngine {
           const fromDay = addDaysStr(bjDay, -29);
           this.store.saveDailyUsage(acc.uid, days, fromDay, bjDay);
           this.usageSyncAt.set(acc.uid, Date.now());
-        } catch {
-          // non-fatal
+        } catch (err) {
+          this.store.addExecutionLog({
+            uid: acc.uid,
+            nickname: acc.nickname,
+            category: 'usage',
+            action: `${trigger}:fetch_usage_30d`,
+            status: 'warn',
+            summary: `拉取 30 天消耗明细失败：${err instanceof Error ? err.message : String(err)}`,
+          });
         }
       }
 

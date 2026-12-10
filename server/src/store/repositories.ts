@@ -55,6 +55,7 @@ export interface AccountInternal {
   heatmap: HeatmapInfo | null;
   tasks: TaskSummary | null;
   lastSyncAt: number | null;
+  usageSyncedAt: number | null;
   taskDueAt: number | null;
   checkinDueAt: number | null;
   activityDueAt: number | null;
@@ -189,6 +190,7 @@ export class StoreRepository {
       heatmap: parseJson<HeatmapInfo | null>(r.heatmap_json, null),
       tasks: parseJson<TaskSummary | null>(r.tasks_json, null),
       lastSyncAt: r.last_sync_at != null ? Number(r.last_sync_at) : null,
+      usageSyncedAt: r.usage_synced_at != null ? Number(r.usage_synced_at) : null,
       taskDueAt: r.task_due_at != null ? Number(r.task_due_at) : null,
       checkinDueAt: r.checkin_due_at != null ? Number(r.checkin_due_at) : null,
       activityDueAt: r.activity_due_at != null ? Number(r.activity_due_at) : null,
@@ -388,7 +390,10 @@ export class StoreRepository {
     const today = bjToday();
     const fromDay = addDaysStr(today, -29);
     const briefMap = this.getAccountUsageBriefMap(fromDay, today);
-    return internals.map((a) => this.toAccountView(a, briefMap.get(a.uid) ?? null));
+    return internals.map((a) => {
+      const brief = briefMap.get(a.uid) ?? (a.usageSyncedAt != null ? { today: 0, total: 0, spanDays: 30 } : null);
+      return this.toAccountView(a, brief);
+    });
   }
 
   // ==================== Daily Usage ====================
@@ -413,6 +418,7 @@ export class StoreRepository {
     for (const [day, d] of Object.entries(days)) {
       stmt.run(uid, day, d.credit, d.count, JSON.stringify(d.models), JSON.stringify(d.clients), now);
     }
+    this.db.prepare('UPDATE accounts SET usage_synced_at = ? WHERE uid = ?').run(now, uid);
   }
 
   getAccountUsageBriefMap(fromDay: string, toDay: string): Map<string, AccountUsageBrief> {
@@ -474,19 +480,24 @@ export class StoreRepository {
     const accountReports: AccountUsageReport[] = [];
     const mergedDays: Record<string, DailyUsageDay> = {};
     let mergedUpdated = 0;
+    let anySynced = false;
 
     for (const acc of accounts) {
       const rec = byUid.get(acc.uid);
-      if (!rec || Object.keys(rec.days).length === 0) {
+      const hasRows = Boolean(rec && Object.keys(rec.days).length > 0);
+      if (!hasRows && acc.usageSyncedAt == null) {
         accountReports.push({ uid: acc.uid, nickname: acc.nickname, stats: null, summary: null });
         continue;
       }
-      if (rec.updatedAt > mergedUpdated) mergedUpdated = rec.updatedAt;
+      anySynced = true;
+      const updatedAt = Math.max(rec?.updatedAt ?? 0, acc.usageSyncedAt ?? 0);
+      const days = rec?.days ?? {};
+      if (updatedAt > mergedUpdated) mergedUpdated = updatedAt;
       const stats: DailyUsageStats = {
         from: fromDay,
         to: today,
-        updatedAt: rec.updatedAt,
-        days: rec.days,
+        updatedAt,
+        days,
       };
       accountReports.push({
         uid: acc.uid,
@@ -495,7 +506,7 @@ export class StoreRepository {
         summary: computeUsageSummary(stats, today),
       });
 
-      for (const [day, d] of Object.entries(rec.days)) {
+      for (const [day, d] of Object.entries(days)) {
         let md = mergedDays[day];
         if (!md) {
           md = { credit: 0, count: 0, models: {}, clients: {} };
@@ -508,7 +519,7 @@ export class StoreRepository {
       }
     }
 
-    const hasMerged = Object.keys(mergedDays).length > 0;
+    const hasMerged = anySynced || Object.keys(mergedDays).length > 0;
     const mergedStats: DailyUsageStats | null = hasMerged
       ? { from: fromDay, to: today, updatedAt: mergedUpdated, days: mergedDays }
       : null;

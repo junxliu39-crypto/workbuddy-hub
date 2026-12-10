@@ -6,6 +6,7 @@ import { useToast } from '../components/ToastProvider';
 
 interface UsageViewProps {
   initialScope?: string;
+  onRefreshState?: () => Promise<void>;
 }
 
 interface SeriesPoint {
@@ -78,7 +79,7 @@ function BucketList({ map }: { map: Record<string, DailyUsageBucket> }) {
   );
 }
 
-export function UsageView({ initialScope = 'all' }: UsageViewProps) {
+export function UsageView({ initialScope = 'all', onRefreshState }: UsageViewProps) {
   const toast = useToast();
   const [report, setReport] = useState<UsageReportResponse | null>(null);
   const [scope, setScope] = useState(initialScope);
@@ -124,6 +125,7 @@ export function UsageView({ initialScope = 'all' }: UsageViewProps) {
           { method: 'POST' },
         );
         await load();
+        if (onRefreshState) await onRefreshState();
         const failed = (res.results || []).filter((r) => r.error);
         if (failed.length > 0) {
           toast(`部分账号刷新失败（${failed.length} 个）：${failed[0].error}`, 'err');
@@ -133,6 +135,7 @@ export function UsageView({ initialScope = 'all' }: UsageViewProps) {
       } else {
         await api(`/api/accounts/${encodeURIComponent(scope)}/usage`, { method: 'POST' });
         await load();
+        if (onRefreshState) await onRefreshState();
         toast('消耗明细已刷新', 'ok');
       }
     } catch (err) {

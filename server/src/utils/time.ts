@@ -72,15 +72,25 @@ export function utcNaiveToBjDay(raw: string): string | null {
  * Parse a timestamp that is already in Beijing time when naive (e.g. "2026-12-09 09:08:00"
  * returned by /billing/meter/get-user-request-usage), or convert explicit TZ offsets to Asia/Shanghai.
  */
-export function parseBjDay(raw: string): string | null {
+export function parseBjDay(raw: string | number): string | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    const ms = raw >= 1e11 ? raw : raw >= 1e9 ? raw * 1000 : NaN;
+    return Number.isFinite(ms) ? bjToday(ms) : null;
+  }
   const s = String(raw || '').trim();
   if (!s) return null;
+  if (/^\d{10,13}$/.test(s)) {
+    const n = Number(s);
+    const ms = n >= 1e11 ? n : n >= 1e9 ? n * 1000 : NaN;
+    return Number.isFinite(ms) ? bjToday(ms) : null;
+  }
   if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
     const ms = Date.parse(s);
     return Number.isFinite(ms) ? bjToday(ms) : null;
   }
-  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1] : null;
+  const m = s.match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
 /**

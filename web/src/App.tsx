@@ -33,11 +33,16 @@ function HubApp() {
     return status;
   }, []);
 
-  const refreshState = useCallback(async () => {
+  const refreshState = useCallback(async (): Promise<StateResponse> => {
     const data = await api<StateResponse>('/api/state');
     setStateData(data);
     setLoadedAt(Date.now());
+    return data;
   }, []);
+
+  const refreshStateVoid = useCallback(async (): Promise<void> => {
+    await refreshState();
+  }, [refreshState]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -49,18 +54,23 @@ function HubApp() {
     checkAuth()
       .then(async (st) => {
         if (!st.authenticated) return;
-        await refreshState();
+        const stData = await refreshState();
         if (window.location.hash === '#add') setAddOpen(true);
         // Initial one-shot sync of tasks & streak on page load
         api('/api/tasks', { method: 'POST' })
-          .then(() => refreshState())
+          .then(() => refreshStateVoid())
           .catch(() => {});
         api('/api/streak')
-          .then(() => refreshState())
+          .then(() => refreshStateVoid())
           .catch(() => {});
+        if (stData.accounts.some((a) => a.status !== 'expired' && !a.usageStats)) {
+          api('/api/usage/refresh', { method: 'POST' })
+            .then(() => refreshStateVoid())
+            .catch(() => {});
+        }
       })
       .catch((err) => toast(`初始化失败：${err instanceof Error ? err.message : String(err)}`, 'err'));
-  }, [checkAuth, refreshState, toast]);
+  }, [checkAuth, refreshState, refreshStateVoid, toast]);
 
   useEffect(() => {
     if (!auth?.authenticated) return;
@@ -230,7 +240,7 @@ function HubApp() {
           summary={summary}
           loadedAt={loadedAt}
           tryRefresh={settings.tryRefresh}
-          onRefreshState={refreshState}
+          onRefreshState={refreshStateVoid}
           onOpenTasks={(uid) => setTaskUid(uid)}
           onOpenStreak={(uid) => setStreakUid(uid)}
           onOpenUsage={(uid) => {
@@ -240,14 +250,14 @@ function HubApp() {
         />
       )}
 
-      {activeTab === 'usage' && <UsageView initialScope={usageScope} />}
+      {activeTab === 'usage' && <UsageView initialScope={usageScope} onRefreshState={refreshStateVoid} />}
       {activeTab === 'gateway' && <GatewayView />}
       {activeTab === 'logs' && <LogsView accounts={accounts} />}
-      {activeTab === 'settings' && <SettingsView settings={settings} onRefreshState={refreshState} />}
+      {activeTab === 'settings' && <SettingsView settings={settings} onRefreshState={refreshStateVoid} />}
 
-      <AddAccountModal open={addOpen} onClose={() => setAddOpen(false)} onSuccess={refreshState} />
-      <TasksModal account={taskAcc} onClose={() => setTaskUid(null)} onRefreshState={refreshState} />
-      <StreakModal account={streakAcc} onClose={() => setStreakUid(null)} onRefreshState={refreshState} />
+      <AddAccountModal open={addOpen} onClose={() => setAddOpen(false)} onSuccess={refreshStateVoid} />
+      <TasksModal account={taskAcc} onClose={() => setTaskUid(null)} onRefreshState={refreshStateVoid} />
+      <StreakModal account={streakAcc} onClose={() => setStreakUid(null)} onRefreshState={refreshStateVoid} />
     </div>
   );
 }

@@ -220,23 +220,30 @@ export function AccountsView({
                     <i style={{ width: `${pct}%` }} />
                   </div>
 
-                  {acc.usageStats && (
-                    <div className="spend-line">
-                      <span className="k">今日消耗</span>
-                      <b>{fmtNum(acc.usageStats.today)}</b>
-                      <span className="dotsep">·</span>
-                      <span className="dimv">
-                        {acc.usageStats.spanDays} 天 {fmtNum(acc.usageStats.total)}
-                      </span>
-                      <span
-                        className="more-usage"
-                        title="按天查看这个账号的积分消耗明细"
-                        onClick={() => onOpenUsage(acc.uid)}
-                      >
-                        明细
-                      </span>
-                    </div>
-                  )}
+                  <div className="spend-line">
+                    {acc.usageStats ? (
+                      <>
+                        <span className="k">今日消耗</span>
+                        <b>{fmtNum(acc.usageStats.today)}</b>
+                        <span className="dotsep">·</span>
+                        <span className="dimv">
+                          {acc.usageStats.spanDays} 天 {fmtNum(acc.usageStats.total)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="k">今日消耗</span>
+                        <span className="dimv">待同步</span>
+                      </>
+                    )}
+                    <span
+                      className="more-usage"
+                      title="按天查看这个账号的积分消耗明细"
+                      onClick={() => onOpenUsage(acc.uid)}
+                    >
+                      明细
+                    </span>
+                  </div>
 
                   <div className="expiry">
                     {acc.usage.nextExpiry ? (

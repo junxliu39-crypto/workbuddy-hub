@@ -10,7 +10,7 @@ import {
   verifyPassword,
   verifySessionToken,
 } from '../utils/crypto.js';
-import { bjClock, bjTimeTodayOrTomorrow, nextDayStr, utcNaiveToBjDay } from '../utils/time.js';
+import { bjClock, bjTimeTodayOrTomorrow, nextDayStr, parseBjDay, utcNaiveToBjDay } from '../utils/time.js';
 
 const tempDirs: string[] = [];
 
@@ -98,5 +98,16 @@ describe('Beijing timezone helpers (UTC+8)', () => {
     const targetNextDay = bjTimeTodayOrTomorrow(6, 10, 0, nowAfter);
     expect(bjClock(targetNextDay).day).toBe('2026-12-09');
     expect(bjClock(targetNextDay).hhmm).toBe('06:10');
+  });
+
+  it('parses Beijing day from naive, ISO UTC, slash, and epoch timestamps', () => {
+    expect(parseBjDay('2026-12-09 09:08:00')).toBe('2026-12-09');
+    expect(parseBjDay('2026/12/09 09:08:00')).toBe('2026-12-09');
+    // 2026-12-08T18:00:00Z == 2026-12-09 02:00:00 Beijing
+    expect(parseBjDay('2026-12-08T18:00:00Z')).toBe('2026-12-09');
+    const ms = Date.UTC(2026, 11, 8, 18, 0, 0); // 2026-12-09 02:00:00 BJ
+    expect(parseBjDay(ms)).toBe('2026-12-09');
+    expect(parseBjDay(Math.floor(ms / 1000))).toBe('2026-12-09');
+    expect(parseBjDay(String(ms))).toBe('2026-12-09');
   });
 });
